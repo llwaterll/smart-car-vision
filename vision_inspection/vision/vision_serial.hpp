@@ -90,9 +90,18 @@ public:
         : session_(session) {
         if (device.empty() || session == 0) throw std::invalid_argument("Serial device and nonzero session are required");
         fd_ = ::open(device.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
-        if (fd_ < 0) throw std::runtime_error("Cannot open vision UART: " + std::string(std::strerror(errno)));
+        if (fd_ < 0) throw std::runtime_error("Cannot open vision UART " + device + ": " + std::string(std::strerror(errno)));
+        if (!::isatty(fd_)) {
+            close();
+            throw std::runtime_error("Vision UART is not a TTY: " + device +
+                                     " (check /dev/ttyS*, /dev/ttyUSB*, or the UART overlay)");
+        }
         termios tty{};
-        if (tcgetattr(fd_, &tty) != 0) { close(); throw std::runtime_error("tcgetattr failed"); }
+        if (tcgetattr(fd_, &tty) != 0) {
+            const int err = errno;
+            close();
+            throw std::runtime_error("tcgetattr failed on " + device + ": " + std::string(std::strerror(err)));
+        }
         cfmakeraw(&tty);
         cfsetispeed(&tty, B115200);
         cfsetospeed(&tty, B115200);
