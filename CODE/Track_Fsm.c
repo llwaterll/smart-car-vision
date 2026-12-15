@@ -2169,23 +2169,20 @@ TrackDrive Track_Step(TrackState *r, const CarVisionObservation *o,
     {
         const uint8_t lap2 = (uint8_t)(r->lap >= 2U);
         uint16_t base_px = lap2 ? r->profile.lap2_lookahead_px : r->profile.lap1_lookahead_px;
-        const uint16_t ring_px = lap2 ? r->profile.lap2_ring_lookahead_px : r->profile.lap1_ring_lookahead_px;
         float extra_px = fmaxf(0.0f, fminf((r->v_meas_mps - 1.10f) * 85.0f, 115.0f));
-        const int tight_look = r->ring_active || (fabsf(r->curve_cmd) >= 2.2f && ring_px > 0U);
 
-        if (tight_look && ring_px > 0U)
+        /* 速度规划曲率(bit5)必须和视觉使用同一个预瞄距离：
+         * 不再根据 curve_cmd>=2.2 切到环岛近预瞄（会与视觉普通预瞄错位，
+         * 造成制动/释放来回跳、速度一高一低）；环岛内也统一用普通预瞄+
+         * 速度自适应，视觉 bit5 同样按此距离采样。 */
+        if (r->sudoku_zone_active && r->profile.sudoku_lookahead_px > 0U)
         {
-            base_px = ring_px;
-            extra_px = fminf(extra_px * 0.15f, 15.0f);
+            base_px = r->profile.sudoku_lookahead_px;
         }
         if (base_px == 0U) base_px = (uint16_t)TRACK_LAP1_LOOKAHEAD_DEFAULT_PX;
         speed_preview_near_m = ((float)base_px + extra_px) * TRACK_VISION_M_PER_PX;
         if (speed_preview_near_m < 0.20f) speed_preview_near_m = 0.20f;
-        /* 急弯/环岛近预瞄约 0.25 m；视觉远端采样在 ~0.5 m（need*1.15）。
-         * 普通赛道近预瞄 0.47~0.60 m，远端在 0.75 m 以上。 */
-        speed_preview_far_m = tight_look
-            ? 0.50f
-            : fmaxf(speed_preview_near_m + TRACK_PREVIEW_FAR_EXTRA_M, TRACK_PREVIEW_FAR_MIN_M);
+        speed_preview_far_m = fmaxf(speed_preview_near_m + TRACK_PREVIEW_FAR_EXTRA_M, TRACK_PREVIEW_FAR_MIN_M);
         /* bit5/转向曲率描述的是近端预瞄点（约 d_near 前）处的曲率；按里程
          * 回查历史，得到车轴当前所在位置的曲率，连续弯里防止超速。 */
         speed_k_current = curve_at_distance(r, r->distance - speed_preview_near_m);

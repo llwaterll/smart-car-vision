@@ -2994,9 +2994,13 @@ inline FrameResult img_handle(const cv::Mat& img, bool saveBirdImage = false,
     const float speedExtraLookahead = (options.ringSpeedMps > 1.10f)
         ? std::clamp((options.ringSpeedMps - 1.10f) * 85.f, 0.f, 115.f)
         : 0.f;
+    /* 速度规划曲率(bit5)使用与 F407 speed_preview_near_m 一致的
+     * “普通预瞄+速度自适应”距离：不能在 followingCorner/环岛等状态缩短，
+     * 否则 F407 会把近距离曲率误当成远距离，出现制动早晚跳变和速度抽动。 */
+    const float speedLookPx = options.lookaheadPx + speedExtraLookahead;
     const float lookahead = (inTightRing || followingCorner)
         ? (ringLookaheadBase + std::min(speedExtraLookahead * 0.15f, 15.f))
-        : (options.lookaheadPx + speedExtraLookahead);
+        : speedLookPx;
     bool hasPreview = false;
 
     if (selectedCenter != nullptr) {hasPreview = bird::findPreviewPoint
@@ -4024,7 +4028,7 @@ inline FrameResult img_handle(const cv::Mat& img, bool saveBirdImage = false,
         (driftRecoveryActive && framesSinceMeasuredTrack > 300);
     axle_frenet::Pose axlePose;
     /* 近端预瞄点处的道路几何曲率（bit5）：
-     *   沿选中中线从车辆最近点向前走 lookahead 距离，取该处中线的 Menger
+     *   沿选中中线从车辆最近点向前走 speedLookPx（与 F407 速度预览距离一致），取该处中线的 Menger
      *   曲率（右正）。它与 bit2 转向曲率不同：不含车辆横向偏差的 2·e_y/L²
      *   纠偏项，车贴边直道不会误报弯道；又保留了近端预瞄的前瞻量，能在
      *   车轴进弯前触发 F407 的预瞄/入弯前减速，不会等车轴压进弯里才刹车。 */
@@ -4040,7 +4044,7 @@ inline FrameResult img_handle(const cv::Mat& img, bool saveBirdImage = false,
         }
         float acc = 0.f;
         std::size_t idx = nearIdx;
-        while (idx + 1 < selectedCenter->size() && acc < lookahead) {
+        while (idx + 1 < selectedCenter->size() && acc < speedLookPx) {
             acc += static_cast<float>(cv::norm((*selectedCenter)[idx + 1] - (*selectedCenter)[idx]));
             ++idx;
         }
@@ -4434,7 +4438,7 @@ inline FrameResult img_handle(const cv::Mat& img, bool saveBirdImage = false,
          * 不可能让 F407 更早刹车（1.77 m/s 时普通预瞄已是 0.60 m，而旧
          * needM=0.45 m 的两点只有 0.34/0.51 m）。以普通预瞄距离为下限，
          * 再向前留 8 cm 余量。 */
-        const float normalLookM = std::max(0.20f, lookahead * config::kMetersPerPixel);
+        const float normalLookM = std::max(0.20f, speedLookPx * config::kMetersPerPixel);
         const float farStartM = std::max(needM * 0.75f, normalLookM + 0.08f);
         const float sampleM[2] = {farStartM, std::max(needM * 1.15f, farStartM + 0.12f)};
         float kSample[2] = {0.f, 0.f};
