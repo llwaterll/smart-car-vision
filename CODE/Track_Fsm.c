@@ -749,7 +749,7 @@ static float preview_brake_limit(float v_des, float k, float d_m, const TrackNav
 
 /*
  * 函数名称：precorner_brake_limit
- * 函数功能：入弯前 0.5~0.6 m 直接压到所在档位限速。
+ * 函数功能：距离 <= TRACK_PRECORNER_BRAKE_DIST_M 时直接压到曲率限速（近端预览传 0）。
  * 参数说明：v_des —— 当前规划速度；k —— 近端/前瞻曲率；d_m —— 前瞻距离；np —— 导航参数。
  * 返回参数：不超过 v_des 的允许速度。
  * 备注信息：与 preview_brake_limit 的区别是不再扣 reaction 做开方包络；
@@ -2368,8 +2368,11 @@ TrackDrive Track_Step(TrackState *r, const CarVisionObservation *o,
             {
                 v_des = preview_brake_limit(v_des, r->curve_far, speed_preview_far_m, np, r);
             }
-            /* 近端预瞄已经看进弯道、距离进入 0.5~0.6 m 窗口：硬刹到 v_corner。 */
-            v_des = precorner_brake_limit(v_des, k_near, speed_preview_near_m, np, r);
+            /* 近端预瞄曲率已代表该点弯道：直接压到曲率限速。
+             * 不能用 speed_preview_near_m<=0.6 判断——高速时速度自适应预瞄
+             * 会拉长到 0.6~0.8 m，旧条件失效会让车继续加速直到进弯才急刹，
+             * 造成“回正→加速直冲→入弯急减速→回正”的反复抽动。 */
+            v_des = precorner_brake_limit(v_des, k_near, 0.0f, np, r);
             if (r->far_curve_valid)
             {
                 v_des = precorner_brake_limit(v_des, r->curve_far, speed_preview_far_m, np, r);
@@ -2457,8 +2460,8 @@ TrackDrive Track_Step(TrackState *r, const CarVisionObservation *o,
             {
                 v_des = preview_brake_limit(v_des, r->curve_far, speed_preview_far_m, np, r);
             }
-            /* 近端预瞄已经看进弯道、距离进入 0.5~0.6 m 窗口：硬刹到 v_corner。 */
-            v_des = precorner_brake_limit(v_des, abs_k, speed_preview_near_m, np, r);
+            /* 近端预瞄曲率直接压到曲率限速（高速自适应预瞄 >0.6 m 时同样生效）。 */
+            v_des = precorner_brake_limit(v_des, abs_k, 0.0f, np, r);
             if (r->far_curve_valid)
             {
                 v_des = precorner_brake_limit(v_des, r->curve_far, speed_preview_far_m, np, r);
