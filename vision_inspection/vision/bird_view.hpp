@@ -141,9 +141,9 @@ namespace bird {
     // 坐标系：鸟瞰图 y 向下，前方为 -y；右转曲率为正，右法向 n=(-ty,tx) 指向弯内。
     inline std::vector<cv::Point2f> buildInsideRacingCenter(const std::vector<cv::Point2f>& src,
                                                             float metersPerPixel,
-                                                            float curvatureGainM2 = 0.042f,
-                                                            float maxOffsetM = 0.085f,
-                                                            float smoothRadiusM = 0.15f) {
+                                                            float curvatureGainM2 = 0.06f,
+                                                            float maxOffsetM = 0.10f,
+                                                            float smoothRadiusM = 0.20f) {
         if (src.size() < 7 || !std::isfinite(metersPerPixel) || metersPerPixel <= 0.f ||
             !std::isfinite(curvatureGainM2) || !std::isfinite(maxOffsetM) ||
             maxOffsetM <= 0.f || !std::isfinite(smoothRadiusM) || smoothRadiusM < 0.f) {

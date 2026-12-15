@@ -1354,7 +1354,7 @@ struct ProcessOptions {
     bool singleEdgeArcExtend = false;
     bool crossFill = true; // 十字路口按拐点前走向延长左右边线再推算中线。
     bool enableMpc = false; // Step 2：启用 10 步盲区记忆约束 LTV-MPC（含内岛走廊硬约束）；main.cpp 默认开启，--no-mpc 回退 Step 1 LQR。
-    bool enableRacingLine = true; // 普通双边赛道按曲率向弯内偏移 0..8.5 cm 的赛车线（缩短路径/降低圈速）；环岛/十字/单边/补线禁用。
+    bool enableRacingLine = true; // 普通双边赛道按曲率向弯内偏移 0..10.0 cm 的赛车线（缩短路径/降低圈速）；环岛/十字/单边/补线禁用。
     mpc::Config mpcConfig;
     vision_link::CurvatureOptions curvature; // 默认关闭；确认几何标定后才允许曲率进入通信观测。
     task::GapInput gapInput; // 由路线/编码器/IMU/控制接口提供的断路输入。
@@ -3002,7 +3002,7 @@ inline FrameResult img_handle(const cv::Mat& img, bool saveBirdImage = false,
     const float lookahead = (inTightRing || followingCorner)
         ? (ringLookaheadBase + std::min(speedExtraLookahead * 0.15f, 15.f))
         : speedLookPx;
-    /* 普通双边赛道赛车线：按局部几何曲率把选中中线向弯内平移（最大 8.5 cm），
+    /* 普通双边赛道赛车线：按局部几何曲率把选中中线向弯内平移（最大 10.0 cm），
      * 让车在不超出车道的前提下缩短弯道路径、降低入弯/出弯曲率变化。只作用于
      * 普通实测双边巡线；环岛、十字、补线、单边、黄障绕行和漂移恢复保持原中线。 */
     std::vector<cv::Point2f> racingCenterBuffer;

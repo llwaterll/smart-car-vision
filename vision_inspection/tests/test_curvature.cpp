@@ -277,8 +277,8 @@ int main() {
                     static_cast<float>(cv::norm(raceR[i] - arcRightLong[i])) * config::kMetersPerPixel);
             check(midShiftR > 0.03f && midShiftL < -0.03f,
                   "racing line shifts curved centerlines toward the inside of the turn");
-            check(maxAbsShift <= 0.086f,
-                  "racing line offset stays within the 8.5 cm lane-safe clamp");
+            check(maxAbsShift <= 0.101f,
+                  "racing line offset stays within the 10.0 cm lane-safe clamp");
         }
         const auto lost=img_handle(cv::Mat(480,640,CV_8UC3,cv::Scalar(180,50,20)),false,process);
         const auto gapBytes = vision_link::encodeTrack(2, 123, 10, lost.wireObservation);

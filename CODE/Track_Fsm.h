@@ -246,9 +246,9 @@
  * ------------------------------------------------------------------------- */
 #define TRACK_GYRO_FF_PWM           (0.5f * TRACK_WIDTH_M * TRACK_MPS_TO_RPM(1.0f) * PID_FF_GAIN_AVG)
 #define TRACK_GYRO_PWM_SCALE        100.0f   /* 菜单/命令 9 增益 -> PWM/(rad/s) 换算系数 */
-#define TRACK_YAW_KP                6.0f     /* 默认角速度环比例增益（= 600 PWM/(rad/s)） */
+#define TRACK_YAW_KP                5.0f     /* 默认角速度环比例增益（= 500 PWM/(rad/s)） */
 #define TRACK_YAW_KI                2.5f     /* 默认角速度环积分增益（= 250 PWM/(rad/s·s)） */
-#define TRACK_GYRO_KD_PWM           10.0f    /* 陀螺实测微分阻尼，PWM/(rad/s²)，抑制甩尾同时减少噪声放大 */
+#define TRACK_GYRO_KD_PWM           3.0f     /* 陀螺实测微分阻尼，PWM/(rad/s²)，抑制甩尾同时减少噪声放大 */
 #define TRACK_GYRO_KD_MAX_X100      1000000U /* 陀螺微分阻尼 Kd ×100 上限（10000.00，常态与环岛共用） */
 #define TRACK_DIFF_DEFAULT_PCT      100U     /* 默认外轮增速/内轮减速差速系数（100 = 1.00 对称差速） */
 #define TRACK_DIFF_MAX_PCT          200U     /* 差速系数上限（200 = 2.00） */
@@ -291,7 +291,7 @@
 #define TRACK_HEADING_LOCK_ENABLE   1U       /* 1=启用延迟对齐航向锁外环，0=回退纯 v·κ */
 #define TRACK_YAW_HIST_LEN          24U      /* 历史航向/里程队列深度：24 × 5 ms = 120 ms */
 #define TRACK_VISION_FIXED_LAG_MS   15U      /* 相机曝光 + 串口传输固定延迟估计，ms */
-#define TRACK_HEADING_KP           12.0f     /* 角度外环比例增益，(rad/s)/rad（赛车线跟踪更贴合；实车抖则菜单调小） */
+#define TRACK_HEADING_KP           10.0f     /* 角度外环比例增益，(rad/s)/rad（赛车线跟踪更贴合；实车抖则菜单调小） */
 /* 连续曲率限速（NAV 菜单每圈可调 a_lat_limit=ay_max_x100，5..25 m/s²）：
  *   直道/缓弯由巡航速度封顶；弯道按
  *     v_lim(k) = min(v_cruise, sqrt(a_lat_limit / |k_preview|))
@@ -309,7 +309,7 @@
 #define TRACK_BAND_SHARP_DEFAULT_X100  120U    /* 急弯阈值默认 1.20 /m */
 #define TRACK_GENTLE_SPEED_DEFAULT_MPS 1.00f   /* 缓弯默认限速，m/s */
 #define TRACK_SHARP_SPEED_DEFAULT_MPS  0.70f   /* 急弯默认限速，m/s */
-#define TRACK_PREVIEW_BRAKE_MPS2    3.0f       /* 提前降速规划用减速度，m/s² */
+#define TRACK_PREVIEW_BRAKE_MPS2    4.5f       /* 提前降速规划用减速度，m/s² */
 #define TRACK_PREVIEW_REACTION_M    0.40f      /* 反应距离（视觉+串口+执行），米 */
 #define TRACK_PREVIEW_FAR_MIN_M     0.60f      /* 远端曲率最小前向距离，米（对齐视觉实际 far 采样 ~0.55~0.64 m） */
 #define TRACK_PREVIEW_FAR_EXTRA_M   0.20f      /* 远端至少再比近端远多少，米 */

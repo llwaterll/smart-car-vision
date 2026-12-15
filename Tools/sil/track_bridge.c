@@ -103,10 +103,11 @@ void sil_config(float cruise_rpm, float lookahead_px, float ay_mps2, float decel
     tr.yaw_ki = yaw_ki;
     tr.yaw_kp_lap2 = yaw_kp;
     tr.yaw_ki_lap2 = yaw_ki;
-    /* 陀螺 Kd 在 nav/ring 内，nav.gyro_kd 已由默认值设置；用 0 表示保持默认。 */
+    /* 陀螺 Kd：sil_config 的第 15 个参数沿用历史名 yaw_kd_x100，但 sim.py 的
+     * cfg 传的是物理 Kd（如菜单显示值 3.0）；固件字段 gyro_kd_x100 是 ×100 存储。 */
     if (yaw_kd_x100 >= 0.0f)
     {
-        tr.nav.gyro_kd_x100 = (uint32_t)(yaw_kd_x100 + 0.5f);
+        tr.nav.gyro_kd_x100 = (uint32_t)(yaw_kd_x100 * 100.0f + 0.5f);
     }
 }
 
@@ -152,7 +153,9 @@ void sil_step(float lateral_m, float heading_rad, float k_near, float k_far,
     }
 
     *out_rpm = cmd.target_rpm;
-    *out_omega = tr.omega_ref;
+    /* Drive the plant with the post-gyro-PID yaw command (what the real motor
+     * receives), not the raw omega_ref; this models the F407 inner yaw loop. */
+    *out_omega = tr.omega_cmd;
     *out_speed_cmd = tr.speed_cmd;
     *out_curve_cmd = tr.curve_cmd;
     *out_curve_track = tr.curve_track;

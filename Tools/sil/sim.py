@@ -56,7 +56,7 @@ def wrap(a):
 
 
 
-def build_racing_path(track, gain=0.042, max_offset=0.085, smooth_radius=0.15,
+def build_racing_path(track, gain=0.06, max_offset=0.10, smooth_radius=0.20,
                       sample_spacing_m=5.0 * 0.45 / 192.0):
     """Mirror vision bird::buildInsideRacingCenter on the closed H21 centerline.
 
@@ -260,6 +260,22 @@ class Sil:
                 th0 = yaws[j0]
                 e0 = -(px - xs[j0]) * math.sin(th0) + (py - ys[j0]) * math.cos(th0)
                 psi0 = wrap(pyaw - th0)
+                if race is not None:
+                    # Vision projects onto the selected racing centerline, not
+                    # the original centerline (matches findPreviewPoint).
+                    rbest = None
+                    rlo = max(0, j0 - 100)
+                    rhi = min(n, j0 + 140)
+                    for j in range(rlo, rhi):
+                        dxr = px - rxs[j]
+                        dyr = py - rys[j]
+                        dr = dxr * dxr + dyr * dyr
+                        if rbest is None or dr < rbest[0]:
+                            rbest = (dr, j)
+                    rj = rbest[1]
+                    # use racing point/tangent for curvature sample / PP below
+                else:
+                    rj = j0
                 # 视觉近预瞄与 Pi 同步：菜单预瞄 + 速度自适应 extra_px。
                 extra_px = min(max((v - 1.10) * 85.0, 0.0), 115.0) if v > 1.10 else 0.0
                 look_px = cfg['lookahead'] + extra_px
@@ -268,7 +284,7 @@ class Sil:
                     # bit5 near-preview geometric curvature; on racing line if enabled.
                     if race is not None:
                         look_m0 = look_px * 0.00234375
-                        target_s = rrs[j0] + look_m0
+                        target_s = rrs[rj] + look_m0
                         lo, hi = 0, n - 1
                         while hi - lo > 1:
                             mid = (lo + hi) // 2
@@ -284,7 +300,7 @@ class Sil:
 
                 def pp_at(dist):
                     if race is not None:
-                        target_s = rrs[j0] + dist
+                        target_s = rrs[rj] + dist
                         lo, hi = 0, n - 1
                         while hi - lo > 1:
                             mid = (lo + hi) // 2
@@ -310,6 +326,15 @@ class Sil:
                 k_near = pp_at(look_px * 0.00234375)
                 if k_near is None:
                     k_near = k_track
+                # Mirror production tight-corner preview: when the path
+                # curvature is sharp, retry with 0.55x lookahead and keep the
+                # more aggressive command.
+                if fixed_vision and abs(k_near) >= 2.2:
+                    tight_px = min(140.0, max(80.0, look_px * 0.55))
+                    if tight_px + 1.0 < look_px:
+                        k_tight = pp_at(tight_px * 0.00234375)
+                        if k_tight is not None and abs(k_tight) > abs(k_near):
+                            k_near = k_tight
                 # adaptive far samples, mirroring the Pi logic (max of actual/planned)
                 vref = max(pv, last_speed_cmd)
                 need = 0.45 if vref <= 0.6 else (vref * vref - 0.36) / 8.0 + 0.10
@@ -331,8 +356,8 @@ class Sil:
                                 else:
                                     hi = mid
                             return lo
-                        a1 = find_idx(rrs[j0] + far_start_m)
-                        a2 = find_idx(rrs[j0] + far_end_m)
+                        a1 = find_idx(rrs[rj] + far_start_m)
+                        a2 = find_idx(rrs[rj] + far_end_m)
                         k1 = rrk[a1]; k2 = rrk[a2]
                     else:
                         a1 = min(n - 1, j0 + int(round(far_start_m / 0.005)))

@@ -421,8 +421,8 @@ static void mpc_curvature_only_corner_slowdown(void)
     assert(r.speed_cmd > 1.10f && r.speed_cmd < 1.13f);
 
     /* 近端直道 + 远端 κ=10.0：远端只参与速度包络，不参与转向（omega≈0）。
-     * v_lim=sqrt(10/10)=1.0；d_far≈0.67，v_allow=sqrt(1+6*(0.67-0.40))≈1.65。 */
-    Track_StartWithRpm(&r, 520.0f);
+     * v_lim=sqrt(10/10)=1.0；d_far≈0.67，v_allow=sqrt(1+9*(0.67-0.40))≈1.85。 */
+    Track_StartWithRpm(&r, 800.0f);
     Track_SetNavParams(&r, &np);
     o.valid_mask = VISION_CURVATURE_VALID;
     o.curvature_inv_m = 0.0f;
@@ -440,7 +440,7 @@ static void mpc_curvature_only_corner_slowdown(void)
         o.received_ms = 3100U + i * 5U;
         (void)Track_Step(&r, &o, 0.0f, 0.0f, 0.005f, 0.0f, 1U, 0U, 3100U + i * 5U);
     }
-    assert(r.speed_cmd > 1.60f && r.speed_cmd < 1.69f);
+    assert(r.speed_cmd > 1.82f && r.speed_cmd < 1.88f);
     assert(fabsf(r.omega_ref) < 0.05f);
 }
 
@@ -2636,8 +2636,8 @@ static void preview_feedforward_and_friction_ellipse(void)
 
     /* 4. 远端预瞄曲率（TYPE=1 v3）：近端仍直时，远端 κ=10 提前降速。 */
     {
-        float v_straight = TRACK_RPM_TO_MPS(500.0f);
-        Track_StartWithRpm(&a, 500.0f);
+        float v_straight = TRACK_RPM_TO_MPS(800.0f);
+        Track_StartWithRpm(&a, 800.0f);
         set_floor_low(&a);
         oa.valid_mask = VISION_CURVATURE_VALID | VISION_LATERAL_VALID |
                         VISION_HEADING_VALID | VISION_TRACK_CURVATURE_VALID |
@@ -2653,8 +2653,8 @@ static void preview_feedforward_and_friction_ellipse(void)
             (void)Track_Step(&a, &oa, 0.006f, 0.006f, 0.005f, 0.0f, 1, 0, i * 5U);
         }
         assert(a.speed_cmd < v_straight - 0.03f);
-        /* 远端 v_lim=sqrt(10/10)=1.0，d≈0.69：包络约 1.65 m/s。 */
-        assert(a.speed_cmd > 1.60f && a.speed_cmd < 1.69f);
+        /* 远端 v_lim=sqrt(10/10)=1.0，d≈0.69（含测量速度预瞄）：包络约 1.90 m/s。 */
+        assert(a.speed_cmd > 1.87f && a.speed_cmd < 1.92f);
         assert(fabsf(a.omega_ref) < 0.05f);
     }
 }
