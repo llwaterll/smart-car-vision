@@ -4118,9 +4118,9 @@ inline FrameResult img_handle(const cv::Mat& img, bool saveBirdImage = false,
             if (!inRingMpc && curveK >= config::kCurveBandGentleMinInvM &&
                 curveK < config::kCurveBandSharpMinInvM) {
                 mpcCfg.qLateral = 140.0f;
-                mpcCfg.qHeading = 16.0f;
-                mpcCfg.rYawRate = 0.60f;
-                mpcCfg.rDeltaU = 0.35f;
+                mpcCfg.qHeading = 15.0f;
+                mpcCfg.rYawRate = 0.70f;
+                mpcCfg.rDeltaU = 0.50f;
             }
         }
         const auto mpcRes = ltvMpc.solveFromCenterline(
