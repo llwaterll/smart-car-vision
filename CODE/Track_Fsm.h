@@ -291,7 +291,7 @@
 #define TRACK_HEADING_LOCK_ENABLE   1U       /* 1=启用延迟对齐航向锁外环，0=回退纯 v·κ */
 #define TRACK_YAW_HIST_LEN          24U      /* 历史航向/里程队列深度：24 × 5 ms = 120 ms */
 #define TRACK_VISION_FIXED_LAG_MS   15U      /* 相机曝光 + 串口传输固定延迟估计，ms */
-#define TRACK_HEADING_KP            7.0f     /* 角度外环比例增益，(rad/s)/rad（更硬航向纠正） */
+#define TRACK_HEADING_KP           12.0f     /* 角度外环比例增益，(rad/s)/rad（赛车线跟踪更贴合；实车抖则菜单调小） */
 /* 连续曲率限速（NAV 菜单每圈可调 a_lat_limit=ay_max_x100，5..25 m/s²）：
  *   直道/缓弯由巡航速度封顶；弯道按
  *     v_lim(k) = min(v_cruise, sqrt(a_lat_limit / |k_preview|))
@@ -359,7 +359,7 @@
 #define TRACK_MAX_LAT_ACCEL_MPS2     TRACK_LAT_ACCEL_DEFAULT_MPS2 /* 兼容旧引用 */
 #define TRACK_ERR_SLOW_PSI_GAIN     1.5f     /* 航向误差主动降速系数 */
 #define TRACK_ERR_SLOW_LAT_GAIN     3.0f     /* 横向误差主动降速系数 */
-#define TRACK_ACCEL_UP_MPS2         2.0f     /* 固定加速斜率（原菜单参数已删除），m/s² */
+#define TRACK_ACCEL_UP_MPS2         2.5f     /* 固定加速斜率（原菜单参数已删除），m/s² */
 #define TRACK_DECEL_DOWN_MPS2       6.5f     /* 固定减速斜率（原菜单参数已删除），m/s² */
 
 /* ---------------------------------------------------------------------------
@@ -398,7 +398,7 @@
 /* 弯道档位速度与出弯加速（外轮最低/最高轮速窗口已删除）：
  *   - 弯道目标速度只由上面的三档速度（直道/缓弯/急弯）给出，不再叠加外侧
  *     轮轮速上下限；
- *   - 弯中/出弯纵向加速固定按 TRACK_ACCEL_UP_MPS2=2.0，不再按摩擦椭圆折减
+ *   - 弯中/出弯纵向加速固定按 TRACK_ACCEL_UP_MPS2=2.5，不再按摩擦椭圆折减
  *     （原“出弯加速率”菜单项已删除）。 */
 #define TRACK_CURVE_SPEED_MIN_RPM    60U      /* 菜单轮速形式下限，rpm（≈0.20 m/s） */
 #define TRACK_CURVE_SPEED_MAX_RPM    880U     /* 菜单轮速形式上限，rpm（≈2.99 m/s） */

@@ -135,6 +135,93 @@ namespace bird {
         return dst;
     }
 
+    // 普通赛道入弯内切赛车线：按局部几何曲率把中线向弯内平移
+    //   d(s) = clamp(gain * kappa_smooth(s), +-maxOffset)
+    // 曲率和偏移都用约 smoothRadiusM 的半窗平滑，避免入/出弯跳变。
+    // 坐标系：鸟瞰图 y 向下，前方为 -y；右转曲率为正，右法向 n=(-ty,tx) 指向弯内。
+    inline std::vector<cv::Point2f> buildInsideRacingCenter(const std::vector<cv::Point2f>& src,
+                                                            float metersPerPixel,
+                                                            float curvatureGainM2 = 0.042f,
+                                                            float maxOffsetM = 0.085f,
+                                                            float smoothRadiusM = 0.15f) {
+        if (src.size() < 7 || !std::isfinite(metersPerPixel) || metersPerPixel <= 0.f ||
+            !std::isfinite(curvatureGainM2) || !std::isfinite(maxOffsetM) ||
+            maxOffsetM <= 0.f || !std::isfinite(smoothRadiusM) || smoothRadiusM < 0.f) {
+            return src;
+        }
+        const std::size_t n = src.size();
+        auto wrap = [](float a) {
+            while (a > static_cast<float>(CV_PI)) a -= 2.f * static_cast<float>(CV_PI);
+            while (a < -static_cast<float>(CV_PI)) a += 2.f * static_cast<float>(CV_PI);
+            return a;
+        };
+        std::vector<float> s(n, 0.f);
+        for (std::size_t i = 1; i < n; ++i) {
+            const float step = static_cast<float>(cv::norm(src[i] - src[i - 1]));
+            if (!std::isfinite(step)) return src;
+            s[i] = s[i - 1] + step;
+        }
+        if (!(s.back() > 4.f)) return src;
+
+        // 路径切向角（沿近端->远端递增），展开后差分得到右正曲率。
+        std::vector<float> theta(n, 0.f);
+        for (std::size_t i = 0; i < n; ++i) {
+            const std::size_t i0 = (i == 0) ? 0 : i - 1;
+            const std::size_t i1 = (i + 1 < n) ? i + 1 : n - 1;
+            const cv::Point2f t = src[i1] - src[i0];
+            theta[i] = std::atan2(t.y, t.x);
+            if (i > 0) theta[i] = theta[i - 1] + wrap(theta[i] - theta[i - 1]);
+        }
+        std::vector<float> kappa(n, 0.f);
+        for (std::size_t i = 0; i < n; ++i) {
+            const std::size_t i0 = (i == 0) ? 0 : i - 1;
+            const std::size_t i1 = (i + 1 < n) ? i + 1 : n - 1;
+            if (i0 == i1) continue;
+            const float ds = s[i1] - s[i0];
+            if (ds > 1e-4f) {
+                const float dth = theta[i1] - theta[i0];
+                kappa[i] = dth / ds / metersPerPixel;
+            }
+        }
+        const float avgStep = s.back() / static_cast<float>(n - 1);
+        int half = static_cast<int>(std::lround(smoothRadiusM / std::max(avgStep, 1e-4f)));
+        if (half < 1) half = 1;
+        if (half > static_cast<int>(n / 2)) half = static_cast<int>(n / 2);
+        auto boxSmooth = [&](const std::vector<float>& in) {
+            std::vector<float> out(n, 0.f);
+            std::vector<double> prefix(n + 1, 0.0);
+            for (std::size_t i = 0; i < n; ++i) prefix[i + 1] = prefix[i] + in[i];
+            for (std::size_t i = 0; i < n; ++i) {
+                const long lo = std::max(0L, static_cast<long>(i) - half);
+                const long hi = std::min(static_cast<long>(n) - 1L, static_cast<long>(i) + half);
+                out[i] = static_cast<float>((prefix[static_cast<std::size_t>(hi) + 1] -
+                                             prefix[static_cast<std::size_t>(lo)]) /
+                                            static_cast<double>(hi - lo + 1));
+            }
+            return out;
+        };
+        const std::vector<float> kappaSmooth = boxSmooth(kappa);
+        std::vector<float> offsetM(n, 0.f);
+        for (std::size_t i = 0; i < n; ++i) {
+            const float d = std::clamp(curvatureGainM2 * kappaSmooth[i], -maxOffsetM, maxOffsetM);
+            offsetM[i] = std::isfinite(d) ? d : 0.f;
+        }
+        offsetM = boxSmooth(offsetM);
+        std::vector<cv::Point2f> out = src;
+        for (std::size_t i = 0; i < n; ++i) {
+            const std::size_t i0 = (i == 0) ? 0 : i - 1;
+            const std::size_t i1 = (i + 1 < n) ? i + 1 : n - 1;
+            cv::Point2f t = src[i1] - src[i0];
+            const float len = static_cast<float>(cv::norm(t));
+            if (!std::isfinite(len) || len <= 1e-5f) continue;
+            t *= 1.f / len;
+            const cv::Point2f rightNormal(-t.y, t.x);
+            const float d = std::clamp(offsetM[i], -maxOffsetM, maxOffsetM);
+            out[i] = src[i] + rightNormal * (d / metersPerPixel);
+        }
+        return out;
+    }
+
     // 阶段 2b：只对横向孤立尖峰做小窗口中值去抖，纵坐标保持不变。
     // 这比整段大窗口平均更少抹掉角点；deviation 是超过阈值才替换的横向偏差。
     inline std::vector<cv::Point2f> suppressLateralSpikes(const std::vector<cv::Point2f>& src,

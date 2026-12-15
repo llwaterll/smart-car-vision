@@ -249,6 +249,36 @@ int main() {
                   "right-hand arc raises positive path curvature for inner-edge selection");
             check(kLeft < -config::kCurveInnerMinInvM,
                   "left-hand arc raises negative path curvature for inner-edge selection");
+
+            // 赛车线：直道不偏移；弯道向弯内平移且幅值受限。
+            std::vector<cv::Point2f> straight;
+            for (int i = 0; i < 24; ++i) straight.emplace_back(315.f, 470.f - i * 5.f);
+            const auto straightRace = bird::buildInsideRacingCenter(straight, config::kMetersPerPixel);
+            float maxStraightShift = 0.f;
+            for (std::size_t i = 0; i < straight.size(); ++i)
+                maxStraightShift = std::max(maxStraightShift,
+                    static_cast<float>(cv::norm(straightRace[i] - straight[i])));
+            check(straightRace.size() == straight.size() && maxStraightShift < 0.5f,
+                  "racing line leaves a straight centerline unchanged");
+
+            std::vector<cv::Point2f> arcRightLong, arcLeftLong;
+            for (int i = 0; i < 45; ++i) {
+                const float a = static_cast<float>(i) * 5.f / 170.f;
+                arcRightLong.emplace_back(car.x + 170.f * (1.f - std::cos(a)), car.y - 170.f * std::sin(a));
+                arcLeftLong.emplace_back(car.x - 170.f * (1.f - std::cos(a)), car.y - 170.f * std::sin(a));
+            }
+            const auto raceR = bird::buildInsideRacingCenter(arcRightLong, config::kMetersPerPixel);
+            const auto raceL = bird::buildInsideRacingCenter(arcLeftLong, config::kMetersPerPixel);
+            const float midShiftR = (raceR[22].x - arcRightLong[22].x) * config::kMetersPerPixel;
+            const float midShiftL = (raceL[22].x - arcLeftLong[22].x) * config::kMetersPerPixel;
+            float maxAbsShift = 0.f;
+            for (std::size_t i = 0; i < arcRightLong.size(); ++i)
+                maxAbsShift = std::max(maxAbsShift,
+                    static_cast<float>(cv::norm(raceR[i] - arcRightLong[i])) * config::kMetersPerPixel);
+            check(midShiftR > 0.03f && midShiftL < -0.03f,
+                  "racing line shifts curved centerlines toward the inside of the turn");
+            check(maxAbsShift <= 0.086f,
+                  "racing line offset stays within the 8.5 cm lane-safe clamp");
         }
         const auto lost=img_handle(cv::Mat(480,640,CV_8UC3,cv::Scalar(180,50,20)),false,process);
         const auto gapBytes = vision_link::encodeTrack(2, 123, 10, lost.wireObservation);

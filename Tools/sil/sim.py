@@ -3,7 +3,8 @@
 
 The DLL is built by build.py; this script synthesizes a sharp-corner course,
 generates latency-compensated vision-like observations and drives the real
-control code at 5 ms. Standard library only.
+control code at 5 ms. Optional racing_line=True mirrors the production inside
+racing line. Standard library only.
 """
 import ctypes
 import math
@@ -54,6 +55,110 @@ def wrap(a):
     return a
 
 
+
+def build_racing_path(track, gain=0.042, max_offset=0.085, smooth_radius=0.15,
+                      sample_spacing_m=5.0 * 0.45 / 192.0):
+    """Mirror vision bird::buildInsideRacingCenter on the closed H21 centerline.
+
+    Returns arrays on the original centerline grid with the lateral offset
+    interpolated back, so the SIL vision block can follow the same inside line
+    as the production camera pipeline. Curvature is right-positive (y down).
+    """
+    xs, ys, yaws, ks, total = track
+    n = len(xs)
+    ds = total / n
+    s0 = [i * ds for i in range(n)]
+
+    def interp_arr(arr, s):
+        # arr periodic on [0,total); s in [0,total)
+        u = s % total
+        x = u / ds
+        i0 = int(x) % n
+        i1 = (i0 + 1) % n
+        f = x - math.floor(x)
+        return arr[i0] * (1.0 - f) + arr[i1] * f
+
+    m = int(round(total / sample_spacing_m))
+    sn = [i * total / m for i in range(m)]
+    xsn = [interp_arr(xs, s) for s in sn]
+    ysn = [interp_arr(ys, s) for s in sn]
+
+    def wrap(a):
+        while a > math.pi: a -= 2.0 * math.pi
+        while a < -math.pi: a += 2.0 * math.pi
+        return a
+
+    th = []
+    for i in range(m):
+        j = (i + 1) % m
+        th.append(math.atan2(ysn[j] - ysn[i], xsn[j] - xsn[i]))
+    # unwrap along path; loop closure adds one turn
+    for i in range(1, m):
+        th[i] += round((th[i - 1] - th[i]) / (2.0 * math.pi)) * 2.0 * math.pi
+    turn = round((th[-1] - th[0]) / (2.0 * math.pi)) * 2.0 * math.pi
+    thp = [th[-1] - turn] + th + [th[0] + turn]
+    step = total / m
+    k = [wrap(thp[i + 2] - thp[i]) / (2.0 * step) for i in range(m)]
+
+    half = max(1, int(round(smooth_radius / step)))
+
+    def box(arr):
+        ext = arr[-half:] + arr + arr[:half]
+        out = [0.0] * len(arr)
+        pref = [0.0]
+        for v in ext:
+            pref.append(pref[-1] + v)
+        win = 2 * half + 1
+        for i in range(len(arr)):
+            out[i] = (pref[i + win] - pref[i]) / win
+        return out
+
+    ksmooth = box(k)
+    off = [max(-max_offset, min(max_offset, gain * v)) for v in ksmooth]
+    off = box(off)
+    off = [max(-max_offset, min(max_offset, v)) for v in off]
+    ext_s = [sn[-1] - total] + sn + [sn[0] + total]
+    ext_off = [off[-1]] + off + [off[0]]
+    def interp_sparse(s):
+        u = s % total
+        # binary search
+        lo, hi = 0, len(ext_s) - 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if ext_s[mid] <= u:
+                lo = mid
+            else:
+                hi = mid
+        span = ext_s[hi] - ext_s[lo]
+        f = (u - ext_s[lo]) / span if span > 1e-12 else 0.0
+        return ext_off[lo] * (1.0 - f) + ext_off[hi] * f
+    d = [interp_sparse(s) for s in s0]
+
+    # centerline tangent/normal and offset positions on original grid
+    thc = []
+    for i in range(n):
+        j = (i + 1) % n
+        thc.append(math.atan2(ys[j] - ys[i], xs[j] - xs[i]))
+    for i in range(1, n):
+        thc[i] += round((thc[i - 1] - thc[i]) / (2.0 * math.pi)) * 2.0 * math.pi
+    rx = [xs[i] + d[i] * (-math.sin(thc[i])) for i in range(n)]
+    ry = [ys[i] + d[i] * math.cos(thc[i]) for i in range(n)]
+    rth = []
+    for i in range(n):
+        j = (i + 1) % n
+        rth.append(math.atan2(ry[j] - ry[i], rx[j] - rx[i]))
+    for i in range(1, n):
+        rth[i] += round((rth[i - 1] - rth[i]) / (2.0 * math.pi)) * 2.0 * math.pi
+    rs = [0.0]
+    for i in range(1, n):
+        rs.append(rs[-1] + math.hypot(rx[i] - rx[i - 1], ry[i] - ry[i - 1]))
+    total_r = rs[-1] + math.hypot(rx[0] - rx[-1], ry[0] - ry[-1])
+    turn_r = round((rth[-1] - rth[0]) / (2.0 * math.pi)) * 2.0 * math.pi
+    rthp = [rth[-1] - turn_r] + rth + [rth[0] + turn_r]
+    rk = [wrap(rthp[i + 2] - rthp[i]) / (2.0 * ds) for i in range(n)]
+    return dict(rx=rx, ry=ry, rs=rs, total_r=total_r, d=d, rk=rk, k=ksmooth)
+
+
 class Sil:
     def __init__(self, dll=DLL):
         self.lib = ctypes.CDLL(dll)
@@ -66,9 +171,13 @@ class Sil:
 
     def run(self, cfg, track, vision_hz=50.0, delay_ms=40.0, dt=0.005,
             max_time=60.0, trace=False, start_lat=0.0, start_yaw=0.0,
-            fixed_vision=False, set_pose_mode=None):
+            fixed_vision=False, set_pose_mode=None, racing_line=False, race=None):
         xs, ys, yaws, ks, total = track
         n = len(xs)
+        if racing_line and race is None:
+            race = build_racing_path(track)
+        if race is not None:
+            rxs = race['rx']; rys = race['ry']; rrk = race['rk']; rrs = race['rs']
         lib = self.lib
         if set_pose_mode is not None and hasattr(lib, 'sil_set_pose_mode'):
             lib.sil_set_pose_mode.argtypes = [ctypes.c_int]
@@ -156,17 +265,41 @@ class Sil:
                 look_px = cfg['lookahead'] + extra_px
                 k_track = ks[j0]
                 if fixed_vision:
-                    # 2026-12-14: bit5 改为“近端预瞄点处的中线几何曲率”，
-                    # 这里按同一 lookahead+速度自适应像素取赛道曲率。
-                    a_near = min(n - 1, j0 + int(round(look_px * 0.00234375 / 0.005)))
-                    k_track = ks[a_near]
+                    # bit5 near-preview geometric curvature; on racing line if enabled.
+                    if race is not None:
+                        look_m0 = look_px * 0.00234375
+                        target_s = rrs[j0] + look_m0
+                        lo, hi = 0, n - 1
+                        while hi - lo > 1:
+                            mid = (lo + hi) // 2
+                            if rrs[mid] <= target_s:
+                                lo = mid
+                            else:
+                                hi = mid
+                        a_near = lo
+                        k_track = rrk[a_near]
+                    else:
+                        a_near = min(n - 1, j0 + int(round(look_px * 0.00234375 / 0.005)))
+                        k_track = ks[a_near]
 
                 def pp_at(dist):
-                    a = j0 + int(round(dist / 0.005))
-                    if a >= n:
-                        return None
-                    dx = xs[a] - px
-                    dy = ys[a] - py
+                    if race is not None:
+                        target_s = rrs[j0] + dist
+                        lo, hi = 0, n - 1
+                        while hi - lo > 1:
+                            mid = (lo + hi) // 2
+                            if rrs[mid] <= target_s:
+                                lo = mid
+                            else:
+                                hi = mid
+                        txp = rxs[lo]; typ = rys[lo]
+                    else:
+                        a = j0 + int(round(dist / 0.005))
+                        if a >= n:
+                            return None
+                        txp = xs[a]; typ = ys[a]
+                    dx = txp - px
+                    dy = typ - py
                     lx = math.cos(pyaw) * dx + math.sin(pyaw) * dy
                     ly = -math.sin(pyaw) * dx + math.cos(pyaw) * dy
                     den = lx * lx + ly * ly
@@ -188,10 +321,24 @@ class Sil:
                     normal_look_m = max(0.20, look_px * 0.00234375)
                     far_start_m = max(need * 0.75, normal_look_m + 0.08)
                     far_end_m = max(need * 1.15, far_start_m + 0.12)
-                    a1 = min(n - 1, j0 + int(round(far_start_m / 0.005)))
-                    a2 = min(n - 1, j0 + int(round(far_end_m / 0.005)))
-                    k1 = ks[a1]
-                    k2 = ks[a2]
+                    if race is not None:
+                        def find_idx(s_t):
+                            lo, hi = 0, n - 1
+                            while hi - lo > 1:
+                                mid = (lo + hi) // 2
+                                if rrs[mid] <= s_t:
+                                    lo = mid
+                                else:
+                                    hi = mid
+                            return lo
+                        a1 = find_idx(rrs[j0] + far_start_m)
+                        a2 = find_idx(rrs[j0] + far_end_m)
+                        k1 = rrk[a1]; k2 = rrk[a2]
+                    else:
+                        a1 = min(n - 1, j0 + int(round(far_start_m / 0.005)))
+                        a2 = min(n - 1, j0 + int(round(far_end_m / 0.005)))
+                        k1 = ks[a1]
+                        k2 = ks[a2]
                     k_far = 0.0
                     if k1 != 0.0 and k2 != 0.0 and k1 * k2 > 0:
                         k_far = k2 if abs(k2) > abs(k1) else k1
@@ -268,7 +415,7 @@ class Sil:
             if nearest >= n - 3:
                 break
 
-        return dict(finish=round(t, 2), max_e=round(max_e, 4),
+        return dict(finish=round(t, 2), official_avg=round(total / max(t, 1e-6), 3), max_e=round(max_e, 4),
                     rms_e=round(math.sqrt(sum_e2 / max(1, count_e)), 4),
                     off=off, slip=slip, max_v=round(max(speeds), 2),
                     avg_v=round(sum(speeds) / max(1, len(speeds)), 2),
