@@ -2120,10 +2120,7 @@ TrackDrive Track_Step(TrackState *r, const CarVisionObservation *o,
                 {
                     if (tag_hit || tile_mask != 0U)
                     {
-                        const int first_unconfirmed = tag_hit && tag_tile < 4U &&
-                            ((tile_mask & (uint8_t)(1U << tag_tile)) == 0U);
-                        /* 5 s 低速寻板窗内见到任意数独（不限顺序）-> 立即切低速前进识别；
-                         * 首次进数独区看到的这块若尚未确认，先原地停车等待视觉确认（有超时兜底）。 */
+                        /* 5 s 低速寻板窗内见到任意数独（不限顺序）-> 立即切低速前进识别。 */
                         r->sudoku_zone_entry_ms = now;
                         r->sudoku_target_tile = pending;
                         r->sudoku_skip_mask = 0U;
@@ -2132,16 +2129,7 @@ TrackDrive Track_Step(TrackState *r, const CarVisionObservation *o,
                         r->sudoku_target_seen_ms = now;
                         r->sudoku_dwell_end_ms = 0U;
                         r->sudoku_progress_odom = r->distance;
-                        if (!r->sudoku_first_hold_done && first_unconfirmed)
-                        {
-                            r->sudoku_first_hold_done = 1U;
-                            r->sudoku_dwell_from_rev = 0U;
-                            r->sudoku_stage = TRACK_SUDOKU_DWELL;
-                        }
-                        else
-                        {
-                            r->sudoku_stage = TRACK_SUDOKU_FWD;
-                        }
+                        r->sudoku_stage = TRACK_SUDOKU_FWD;
                         r->sudoku_stage_ms = now;
                     }
                     else if ((uint32_t)(now - r->sudoku_stage_ms) >= TRACK_SUDOKU_SEARCH_MS)
@@ -2172,20 +2160,7 @@ TrackDrive Track_Step(TrackState *r, const CarVisionObservation *o,
             else if (r->sudoku_stage == TRACK_SUDOKU_FWD)
             {
                 r->sudoku_zone_active = 1U;
-                if (!r->sudoku_first_hold_done && tag_hit && tag_tile < 4U &&
-                    !(tile_mask & (uint8_t)(1U << tag_tile)))
-                {
-                    /* 首次进数独区在前进路径上首次看到未确认块：原地停车直到视觉确认（超时兜底）。 */
-                    r->sudoku_first_hold_done = 1U;
-                    r->sudoku_dwell_from_rev = 0U;
-                    r->sudoku_dwell_end_ms = 0U;
-                    r->sudoku_target_seen = 1U;
-                    r->sudoku_target_seen_ms = now;
-                    r->sudoku_progress_odom = r->distance;
-                    r->sudoku_stage = TRACK_SUDOKU_DWELL;
-                    r->sudoku_stage_ms = now;
-                }
-                else if (tag_hit || newly_confirmed != 0U)
+                if (tag_hit || newly_confirmed != 0U)
                 {
                     /* 只要前方还能看到任意数独 Tag 或刚确认新块：刷新里程基线，继续低速往前扫！ */
                     r->sudoku_target_seen = 1U;
@@ -2201,19 +2176,12 @@ TrackDrive Track_Step(TrackState *r, const CarVisionObservation *o,
             }
             else if (r->sudoku_stage == TRACK_SUDOKU_DWELL)
             {
-                const uint32_t dwell_limit = r->sudoku_dwell_from_rev
-                                           ? TRACK_SUDOKU_DWELL_MS : TRACK_SUDOKU_FIRST_CONFIRM_MS;
                 r->sudoku_zone_active = 1U;
-                if (!all_tiles && (uint32_t)(now - r->sudoku_stage_ms) >= dwell_limit)
+                if (!all_tiles && (uint32_t)(now - r->sudoku_stage_ms) >= TRACK_SUDOKU_DWELL_MS)
                 {
                     r->sudoku_dwell_end_ms = (now != 0U) ? now : 1U;
                     r->sudoku_stage = r->sudoku_dwell_from_rev ? TRACK_SUDOKU_REVERSE : TRACK_SUDOKU_FWD;
                     r->sudoku_stage_ms = now;
-                    if (!r->sudoku_dwell_from_rev)
-                    {
-                        r->sudoku_target_seen_ms = now;
-                        r->sudoku_progress_odom = r->distance;
-                    }
                 }
             }
             else if (r->sudoku_stage == TRACK_SUDOKU_REVERSE)

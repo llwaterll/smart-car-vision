@@ -259,7 +259,6 @@
 #define TRACK_SUDOKU_ENTRY_BACK_REPEAT_CM  25U
 #define TRACK_SUDOKU_ENTRY_BACK_DEFAULT_CM 30U
 #define TRACK_SUDOKU_DWELL_MS           600U     /* 倒车回扫见到未确认块最佳区时短停 0.6 s 零模糊抓帧时间，毫秒（保留兼容） */
-#define TRACK_SUDOKU_FIRST_CONFIRM_MS   2500U    /* 首次进数独区看到未确认块：原地停车等待视觉确认的最长时间，毫秒 */
 #define TRACK_SUDOKU_DWELL_COOLDOWN_MS  600U     /* 两次短停最小冷却间隔，毫秒（保留兼容） */
 #define TRACK_SUDOKU_FAR_TAG_MIN_M      0.42f    /* 顶角偶数 Tag(0/2/4/6) 最佳停拍下限（保证底角奇数 Tag 在画内），米 */
 #define TRACK_SUDOKU_FAR_TAG_MAX_M      1.15f    /* 顶角偶数 Tag(0/2/4/6) 最佳停拍上限，米 */
@@ -743,7 +742,6 @@ typedef struct {
     uint8_t sudoku_road_yaw_valid;   /* 1=已锁存数独区陀螺仪参考航向 */
     uint8_t sudoku_dwell_from_rev;   /* 1=本次短停由倒车触发 */
     uint8_t sudoku_entry_back_done;  /* 1=本次发车首次进入数独区的初始后退已执行/无需执行 */
-    uint8_t sudoku_first_hold_done;  /* 1=首次进数独区看到未确认块后的停车等待已执行 */
     float sudoku_zone_entry_odom;    /* 进入数独区时的里程，m */
     float sudoku_zone_until_odom;    /* 兼容保留里程字段，m */
     uint32_t sudoku_zone_entry_ms;   /* 进入数独状态的总起始时间，ms */

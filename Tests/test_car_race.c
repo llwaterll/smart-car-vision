@@ -2385,7 +2385,6 @@ static void sudoku_zone_lap2_100rpm(void)
     for (i = 0U; i < 120U; ++i)
     {
         ++o.sequence;
-        if (i == 5U) Track_SetSudokuTiles(&r, 0x01U); /* 首次见块停车确认后恢复低速 */
         cmd = Track_Step(&r, &o, 0.002f, 0.002f, 0.005f, 0.0f, 1, 0, i * 5U);
     }
     assert(r.sudoku_zone_active == 1U);
@@ -2420,7 +2419,6 @@ static void sudoku_zone_lap2_100rpm(void)
     for (i = 0U; i < 120U; ++i)
     {
         ++o.sequence;
-        if (i == 5U) Track_SetSudokuTiles(&r, 0x01U);
         cmd = Track_Step(&r, &o, 0.002f, 0.002f, 0.005f, 0.0f, 1, 0, i * 5U);
     }
     assert(r.sudoku_zone_active == 1U);
@@ -2464,7 +2462,6 @@ static void lap1_and_lap2_independent_rpm(void)
     for (i = 0U; i < 120U; ++i)
     {
         ++o.sequence;
-        if (i == 5U) Track_SetSudokuTiles(&r, 0x01U);
         cmd = Track_Step(&r, &o, 0.002f, 0.002f, 0.005f, 0.0f, 1, 0, 1200U + i * 5U);
     }
     assert(r.sudoku_zone_active == 1U && fabsf(cmd.target_rpm - 100.0f) < 1.5f);
@@ -2538,8 +2535,7 @@ static void sudoku_ordered_reverse_and_double_edge_centering(void)
     assert(r.lap == 2U && r.sudoku_stage == TRACK_SUDOKU_SEARCH && r.sudoku_zone_active == 1U);
     assert(r.sudoku_road_yaw_valid && fabsf(r.sudoku_road_yaw - 0.10f) < 0.03f);
 
-    /* 1. 乱序摆放：第一块看到的是 Tile 3（远端偶 Tag id=6，距 0.80 m），绝不先倒车；
-     *    首次进数独区看到未确认块先停车等待视觉确认（DWELL）。 */
+    /* 1. 乱序摆放：第一块看到的是 Tile 3（远端偶 Tag id=6，距 0.80 m），绝不先倒车，立即进低速 FWD！ */
     o.element = VISION_ELEMENT_TAG;
     o.tag_id = 6U;
     o.valid_mask |= VISION_DISTANCE_VALID;
@@ -2549,7 +2545,7 @@ static void sudoku_ordered_reverse_and_double_edge_centering(void)
     o.received_ms = t;
     cmd = Track_Step(&r, &o, 0.002f, 0.002f, 0.005f, 0.0f, 1U, 0U, t);
     expected_first_odom = r.distance + (0.80f - TRACK_SUDOKU_BOARD_SPAN_M);
-    assert(r.sudoku_stage == TRACK_SUDOKU_DWELL && r.sudoku_zone_active == 1U);
+    assert(r.sudoku_stage == TRACK_SUDOKU_FWD && r.sudoku_zone_active == 1U);
     assert(r.sudoku_first_board_valid == 1U && r.sudoku_first_tile_id == 3U);
     assert(fabsf(r.sudoku_first_board_odom - expected_first_odom) < 0.01f);
     assert(cmd.target_rpm > 0.0f);
@@ -2901,7 +2897,6 @@ static void lap_separated_ring_and_sudoku_speeds(void)
     for (i = 0U; i < 100U; ++i)
     {
         ++o.sequence;
-        if (i == 5U) Track_SetSudokuTiles(&r, 0x01U); /* 首次见块停车确认后恢复低速前进 */
         cmd = Track_Step(&r, &o, 0.002f, 0.002f, 0.005f, 0.0f, 1, 0, 1500U + i * 5U);
     }
     assert(r.sudoku_zone_active == 1U && fabsf(cmd.target_rpm - 125.0f) < 2.0f);
